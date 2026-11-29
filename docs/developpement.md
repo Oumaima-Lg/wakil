@@ -122,7 +122,7 @@ premier `apply` de l'environnement, il faudra l'image d'Ollama et le job d'initi
 
 À chaque pull request, [GitHub Actions](../.github/workflows/) vérifie :
 
-- les **secrets** dans tout l'historique Git (gitleaks) et le **style** Python (ruff) ;
+- les **secrets** dans tout l'historique Git (gitleaks, avec ses règles par défaut ; la seule exception, les noms des secrets Key Vault dans le code Terraform, est justifiée dans [`.gitleaks.toml`](../.gitleaks.toml)) et le **style** Python (ruff) ;
 - les **tests** et les contrats d'architecture des cinq services Python, bank-api avec sa base et ses données fictives ;
 - le **site** : lint, types et build ;
 - l'**infrastructure** : `terraform fmt` et `validate` des deux modules, et les règles de sécurité de Trivy (`trivy config`, bloquant sur les écarts graves) ;

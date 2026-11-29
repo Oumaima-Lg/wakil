@@ -1,0 +1,18 @@
+# Configuration de gitleaks (le détecteur de secrets du job « Secrets (gitleaks) » de la CI), lue toute seule à la
+# racine du dépôt.
+#
+# On garde toutes les règles par défaut de gitleaks (useDefault) ; sans cette ligne, un fichier de configuration les
+# remplace et gitleaks ne cherche plus rien.
+[extend]
+useDefault = true
+
+# Les seules exceptions, chacune justifiée. Une exception ici vaut pour tout l'historique, y compris les commits déjà
+# poussés : pas besoin de réécrire Git.
+[allowlist]
+description = "Noms de secrets Key Vault (pas leurs valeurs) dans la configuration Terraform des conteneurs"
+# infra/terraform/environnement/applications.tf associe chaque variable d'un service au NOM de son secret dans Key Vault
+# (FAQ_POSTGRES_PASSWORD = "postgres-faq-mdp") : les règles « hashicorp-tf-password » et « generic-api-key » y voient
+# un mot de passe écrit en clair. Les vraies valeurs sont générées par Terraform le temps d'un passage (ressources
+# éphémères) et ne sont écrites nulle part, ni dans le dépôt ni dans l'état (voir secrets.tf et l'ADR 0005).
+# L'exception ne vise que ces quatre noms exacts, avec ou sans guillemets.
+regexes = ['''^"?postgres-(?:admin|banque|agent|faq)-mdp"?$''']
