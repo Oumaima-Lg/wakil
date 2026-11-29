@@ -1,0 +1,25 @@
+# Configuration de gitleaks (le détecteur de secrets du job « Secrets (gitleaks) » de la CI), lue toute seule à la
+# racine du dépôt.
+#
+# On garde toutes les règles par défaut de gitleaks (useDefault) ; sans cette ligne, un fichier de configuration les
+# remplace et gitleaks ne cherche plus rien.
+[extend]
+useDefault = true
+
+# Les seules exceptions, chacune justifiée. Une exception ici vaut pour tout l'historique, y compris les commits déjà
+# poussés : pas besoin de réécrire Git.
+[allowlist]
+description = "Faux positifs du code Terraform : noms de secrets Key Vault, et en-têtes PEM retirés des clés"
+regexes = [
+  # 1. infra/terraform/environnement/applications.tf associe chaque variable d'un service au NOM de son secret dans
+  #    Key Vault (FAQ_POSTGRES_PASSWORD = "postgres-faq-mdp") : la règle « hashicorp-tf-password » y voit un mot de
+  #    passe écrit en clair. Les vraies valeurs sont générées par Terraform le temps d'un passage (ressources
+  #    éphémères) et ne sont écrites nulle part, ni dans le dépôt ni dans l'état (voir secrets.tf et l'ADR 0005).
+  #    Seulement ces quatre noms exacts, avec ou sans guillemets.
+  '''^"?postgres-(?:admin|banque|agent|faq)-mdp"?$''',
+  # 2. La première version de secrets.tf (commit decccc3) retirait les en-têtes des clés PEM en les écrivant en
+  #    toutes lettres dans replace(), suivis de « ", "" ». La règle « private-key » y voit le début d'une clé privée.
+  #    Une vraie clé a un retour à la ligne après son en-tête, jamais un guillemet. Le code actuel utilise une
+  #    expression régulière et n'écrit plus ces en-têtes.
+  '''^-----BEGIN PRIVATE KEY-----", ""\)''',
+]
