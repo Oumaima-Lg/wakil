@@ -51,11 +51,12 @@ ephemeral "tls_private_key" "jetons" {
 
 locals {
   # Les services attendent une clé sur une ligne : le binaire DER en base64 (voir apps/portail-api/app/cles.py). Le
-  # corps d'un fichier PEM est exactement ce base64 : on retire l'en-tête, le pied et les retours à la ligne.
+  # corps d'un fichier PEM est exactement ce base64 : on retire l'en-tête et le pied (« -----…----- ») et les retours à
+  # la ligne, par une expression régulière (entre barres obliques pour replace).
   der_base64 = {
     for nom, cle in ephemeral.tls_private_key.jetons : nom => {
-      privee   = replace(replace(replace(cle.private_key_pem_pkcs8, "-----BEGIN PRIVATE KEY-----", ""), "-----END PRIVATE KEY-----", ""), "\n", "")
-      publique = replace(replace(replace(cle.public_key_pem, "-----BEGIN PUBLIC KEY-----", ""), "-----END PUBLIC KEY-----", ""), "\n", "")
+      privee   = replace(cle.private_key_pem_pkcs8, "/-----[A-Z ]+-----|\n/", "")
+      publique = replace(cle.public_key_pem, "/-----[A-Z ]+-----|\n/", "")
     }
   }
 
