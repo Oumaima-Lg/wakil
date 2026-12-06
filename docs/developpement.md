@@ -66,6 +66,17 @@ cd apps/web && npm run lint && npm run typecheck
 cd evals && ../apps/agent-api/.venv/bin/python -m pytest benchmark securite   # les juges du benchmark et des attaques
 ```
 
+## Voir les traces (Phoenix)
+
+Chaque message du client devient une trace (agent, serveurs MCP, banque, LLM et ses tokens), affichée par Phoenix sur
+http://localhost:6006. Lancer Phoenix, puis mettre `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:6006` dans `.env` et
+relancer les services ; `WAKIL_TRACES_CONTENU=oui` y ajoute le texte des messages (chiffres longs masqués). Détails, et
+ce qui n'entre jamais dans une trace : [observabilite.md](observabilite.md).
+
+```bash
+docker compose --profile observabilite up -d phoenix
+```
+
 ## Relancer les mesures
 
 Le benchmark n'a besoin ni de la base de données ni d'aucun secret : seulement Ollama, les deux serveurs MCP (pour la liste des outils) et promptfoo. Un modèle à la fois ; la liste est dans [`promptfooconfig.yaml`](../evals/benchmark/promptfooconfig.yaml).

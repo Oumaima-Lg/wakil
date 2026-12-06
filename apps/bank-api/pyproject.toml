@@ -5,6 +5,8 @@ description = "API de la Banque Atlas Démo, la banque fictive de Wakil (donnée
 requires-python = ">=3.14"
 dependencies = [
     "fastapi[standard]>=0.143.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.1",
+    "opentelemetry-sdk>=1.45.1",
     "psycopg[binary,pool]>=3.3.6",
     "pyjwt[crypto]>=2.15.1",
 ]

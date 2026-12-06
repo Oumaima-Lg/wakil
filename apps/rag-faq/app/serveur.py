@@ -19,7 +19,10 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from app import faq
+from app import faq, traces
+
+# Le SDK MCP crée une span par message (tools/call, tools/list) ; elles partent vers Phoenix si les traces sont envoyées.
+traces.activer("rag-faq")
 
 serveur = MCPServer(
     "faq-banque-atlas-demo",

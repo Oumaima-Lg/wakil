@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 import httpx
+from opentelemetry.propagate import inject
 
 from app import jetons
 
@@ -21,7 +22,11 @@ class RefusBanque(Exception):
 
 
 def _entetes(client_id: int) -> dict[str, str]:
-    return {"Authorization": f"Bearer {jetons.jeton_pour_la_banque(client_id)}"}
+    """Le jeton pour la banque, et l'en-tête « traceparent » de la trace en cours (s'il y en a une) : la span de la
+    banque se range sous celle de l'outil MCP, dans la trace du message du client (docs/observabilite.md)."""
+    entetes = {"Authorization": f"Bearer {jetons.jeton_pour_la_banque(client_id)}"}
+    inject(entetes)
+    return entetes
 
 
 def _get(client_id: int, chemin: str, **params):

@@ -25,7 +25,10 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from app import analyse, banque, jetons, operations
+from app import analyse, banque, jetons, operations, traces
+
+# Le SDK MCP crée une span par message (tools/call, tools/list) ; elles partent vers Phoenix si les traces sont envoyées.
+traces.activer("mcp-tools")
 
 serveur = MCPServer(
     "banque-atlas-demo",

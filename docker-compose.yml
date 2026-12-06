@@ -2,6 +2,7 @@
 # dans leurs images de production : « docker compose --profile images up -d --build », puis http://localhost:3100.
 # Seul le site est ouvert sur le PC (port 3100, pour ne pas gêner « honcho » sur 3000) : les autres services ne se
 # joignent qu'entre eux, comme ce sera le cas sur Azure. Les conteneurs utilisent l'Ollama du PC.
+# Avec « --profile observabilite », Phoenix affiche les traces sur http://localhost:6006 (docs/observabilite.md).
 
 # Le commun des cinq services Python (apps/python.Dockerfile, construit depuis la racine).
 x-python: &python
@@ -43,6 +44,8 @@ services:
 
   # Chaque service ne reçoit que ses propres variables, comme plus tard avec Key Vault : par exemple, seul portail-api
   # a la clé privée des sessions, seul mcp-tools celle des jetons courts.
+  # Les traces : « ${OTEL_EXPORTER_OTLP_ENDPOINT:+http://phoenix:6006} » vaut l'adresse de Phoenix dans Docker si la
+  # variable est remplie dans .env (http://localhost:6006, l'adresse vue du PC), et rien sinon : pas de traces.
   bank-api:
     <<: *python
     build:
@@ -56,6 +59,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       WAKIL_JWT_CLE_PUBLIQUE: ${WAKIL_JWT_CLE_PUBLIQUE:-}
       MCP_JWT_CLE_PUBLIQUE: ${MCP_JWT_CLE_PUBLIQUE:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:+http://phoenix:6006}
 
   mcp-tools:
     <<: *python
@@ -68,6 +72,7 @@ services:
       BANK_API_URL: http://bank-api:8000
       WAKIL_JWT_CLE_PUBLIQUE: ${WAKIL_JWT_CLE_PUBLIQUE:-}
       MCP_JWT_CLE_PRIVEE: ${MCP_JWT_CLE_PRIVEE:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:+http://phoenix:6006}
 
   rag-faq:
     <<: *python
@@ -83,6 +88,7 @@ services:
       FAQ_POSTGRES_PASSWORD: ${FAQ_POSTGRES_PASSWORD}
       FAQ_POSTGRES_DB: ${FAQ_POSTGRES_DB}
       OLLAMA_HOST: http://host.docker.internal:11434
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:+http://phoenix:6006}
 
   portail-api:
     <<: *python
@@ -94,6 +100,7 @@ services:
       BANK_API_URL: http://bank-api:8000
       WAKIL_JWT_CLE_PRIVEE: ${WAKIL_JWT_CLE_PRIVEE:-}
       WAKIL_COOKIE_SECURISE: "0" # http://localhost : pas de HTTPS en local
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:+http://phoenix:6006}
 
   agent-api:
     <<: *python
@@ -110,6 +117,8 @@ services:
       MCP_FAQ_URL: http://rag-faq:8004/mcp
       WAKIL_JWT_CLE_PUBLIQUE: ${WAKIL_JWT_CLE_PUBLIQUE:-}
       OLLAMA_HOST: http://host.docker.internal:11434
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:+http://phoenix:6006}
+      WAKIL_TRACES_CONTENU: ${WAKIL_TRACES_CONTENU:-}
 
   web:
     profiles: [images]
@@ -122,6 +131,27 @@ services:
     ports:
       - "127.0.0.1:3100:3000"
     depends_on: [portail-api, agent-api]
+
+  # Phoenix (Arize, open source) : l'interface qui affiche les traces OpenTelemetry des services, profil
+  # « observabilite ». Il les reçoit sur le même port que son interface (OTLP en HTTP, chemin /v1/traces). Ouvert
+  # seulement sur le PC (127.0.0.1) : les traces décrivent ce que font les clients, même sans les données de la banque.
+  phoenix:
+    profiles: [observabilite]
+    image: arizephoenix/phoenix:21.0.0-nonroot@sha256:eb54f4236167c2698ab1eafd74410f8f5dbe34faa71994488be623e1f97e3879
+    environment:
+      PHOENIX_TELEMETRY_ENABLED: "false" # Phoenix n'envoie rien à son éditeur
+      PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: "7" # les traces sont effacées après 7 jours (par défaut : jamais)
+      # Dans un conteneur, Phoenix écoute sur toutes ses interfaces et exige alors une connexion (et une clé d'API pour
+      # recevoir des traces). Coupée ici parce que le port n'est ouvert que sur 127.0.0.1 : seul ce PC le joint. Sur un
+      # serveur (S7), la garder, avec PHOENIX_SECRET et une clé d'API dans OTEL_EXPORTER_OTLP_HEADERS.
+      PHOENIX_ENABLE_AUTH: "false"
+    ports:
+      - "127.0.0.1:6006:6006"
+    volumes:
+      # Sa base SQLite (dans ~/.phoenix) : les traces survivent à un redémarrage. Le volume est monté sur le dossier
+      # personnel, qui existe dans l'image et appartient à l'utilisateur non-root : un volume neuf en prend le
+      # propriétaire (monté sur ~/.phoenix, absent de l'image, il appartiendrait à root et Phoenix ne pourrait pas écrire).
+      - phoenix-data:/home/nonroot
 
   # Un Chrome sans fenêtre, pour les captures d'écran du README (docs/captures/capturer.py) : profil « captures ». Le
   # script le pilote par le port 9222 (DevTools). Le site est relayé sur son localhost:3000 (socat, déjà dans l'image) :
@@ -136,3 +166,4 @@ services:
 
 volumes:
   db-data:
+  phoenix-data:
