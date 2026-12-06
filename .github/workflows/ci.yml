@@ -82,12 +82,12 @@ jobs:
       - name: Contrats d'architecture (import-linter)
         if: matrix.service != 'bank-api'
         run: uv run lint-imports
-      - name: Tests des outils de mesure (juge du benchmark, juge des attaques)
+      - name: Tests des outils de mesure (juge du benchmark, juge des attaques, temps par étape)
         if: matrix.service == 'agent-api'
         working-directory: evals
         run: >-
           $GITHUB_WORKSPACE/apps/agent-api/.venv/bin/python -m pytest -q
-          benchmark/test_verifier.py benchmark/test_fournisseur.py securite/test_attaquer.py
+          benchmark/test_verifier.py benchmark/test_fournisseur.py securite/test_attaquer.py performance/test_mesurer.py
 
   web:
     name: Site (lint, types, build)

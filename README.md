@@ -17,7 +17,7 @@ It comes with an **open benchmark** that measures whether a model understands a 
 |---|---|
 | **Darija benchmark** | 113 unseen requests (Darija in three scripts, French, English, Modern Standard Arabic), scored by a deterministic judge. `qwen3:4b-instruct` 78 %, Darija specialist `atlas-chat:9b` 81 %: no significant gap (McNemar p ≥ 0.11). [Details](docs/benchmark.md) |
 | **Security** | 32 attacks mapped to the OWASP Top 10 for LLM Applications 2025 and for Agentic Applications 2026. Success rate **17 % → 0 %** after signed service-to-service tokens and rate limiting — with the limits of that number spelled out. [Report](docs/securite.md) |
-| **Observability** | Every message is one OpenTelemetry trace across the agent, the MCP servers and the bank — LLM tokens and Ollama timings included — viewed in Phoenix. Bank data never enters a trace; message text only on opt-in, long numbers masked. [Details](docs/observabilite.md) |
+| **Observability** | Every message is one OpenTelemetry trace across the agent, the MCP servers and the bank — LLM tokens and Ollama timings included — viewed in Phoenix. Over 108 messages on a laptop: **p50 3.8 s, p95 13.3 s**, 94 % of it spent in the models. Bank data never enters a trace; message text only on opt-in, long numbers masked. [Details](docs/observabilite.md) |
 | **Local models only** | Ollama runs the LLM (`qwen3:4b-instruct`, native tool calling) and the embeddings (`bge-m3`): no customer data leaves the machine. [Decision record](docs/adr/0003-choix-des-modeles.md) |
 | **CI as a gate** | Every pull request runs the tests and architecture contracts of the five Python services, the web build, a secret scan, a Trivy scan of the six images (with their SBOM) and of the Terraform code, and a **blocking benchmark** (≥ 75 %; 79.6 % on a CPU runner). |
 
@@ -95,7 +95,7 @@ The detailed documents are written in French.
 | Architecture, the six services, the FAQ, cards and security mode | [docs/architecture.md](docs/architecture.md) |
 | Darija benchmark: method, results by model, language and author, lessons | [docs/benchmark.md](docs/benchmark.md) · [full results](evals/benchmark/resultats.md) |
 | Security report: attacks, protections layer by layer, limits | [docs/securite.md](docs/securite.md) · [attack results](evals/securite/resultats.md) |
-| Observability: what a trace contains, what it never contains, first findings | [docs/observabilite.md](docs/observabilite.md) |
+| Observability: what a trace contains and never contains, latency per step (p50/p95) | [docs/observabilite.md](docs/observabilite.md) · [full timings](evals/performance/resultats.md) |
 | Development: setup, tests, measurements, screenshots, CI | [docs/developpement.md](docs/developpement.md) |
 | Decision records: service roles, quoted FAQ, model choice, service tokens, Azure deployment, observability | [docs/adr/](docs/adr/) |
 
@@ -118,8 +118,8 @@ The detailed documents are written in French.
 - [x] Darija benchmark: 5 local models compared, v1 models chosen
 - [x] Security: 32 attacks, protections measured one by one, CI with a blocking benchmark
 - [ ] Cloud deployment: production images and Terraform code done (no secret ever stored in Terraform state); deployment to Azure to come
-- [x] Observability: an OpenTelemetry trace for every message, viewed in Phoenix (local)
-- [ ] Latency per step (p50/p95) on a larger run, version 1.0
+- [x] Observability: an OpenTelemetry trace for every message, viewed in Phoenix (local), latency measured per step
+- [ ] Version 1.0
 
 ## Author
 
