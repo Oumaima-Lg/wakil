@@ -46,7 +46,7 @@ les traces de l'agent, les tokens et la latence par étape. Trois contraintes :
 - **Une erreur n'entre dans une trace que par son type**, jamais par son message.
 - **Phoenix tourne sans connexion**, parce qu'il n'est joignable que depuis le PC. Sur un serveur (S7), il faudra
   `PHOENIX_ENABLE_AUTH`, un `PHOENIX_SECRET` dans Key Vault et une clé d'API dans `OTEL_EXPORTER_OTLP_HEADERS`.
-- **Les traces ont déjà servi** (108 messages, 06/12/2026) : p50 de 3,8 s et p95 de 13,3 s ; un quart du temps passe à échanger
-  le LLM et bge-m3 dans une carte graphique de 4 Go, 17 % à écrire des refus que le code jette
-  ([docs/observabilite.md](../observabilite.md)).
+- **Les traces ont déjà servi** (108 messages, 10/12/2026) : elles ont montré qu'un quart du temps passait à échanger le
+  LLM et bge-m3 dans une carte graphique de 4 Go. bge-m3 sur le processeur : p50 de 3,6 à 2,6 s, p95 de 12,7 à 8,3 s.
+  Reste un quart du temps à écrire des refus que le code jette ([docs/observabilite.md](../observabilite.md)).
 - Reste à faire : le coût en dollars par conversation, qui ne se mesurera que sur Azure.
