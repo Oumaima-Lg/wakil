@@ -86,7 +86,7 @@ On garde la description telle que le serveur l'annonce, sans la retoucher pour g
   - **Le maillon faible est le LLM** : même après correction, `qwen3:4b-instruct` n'envoie que 53 % des questions de FAQ à la FAQ, et 20 % en lettres arabes. C'est la comparaison de modèles du benchmark (S4).
   - Près de 3 questions sur 10 n'obtiennent pas la bonne fiche en premier.
   - En lettres latines, `bge-m3` réagit parfois plus aux mots d'une autre question type qu'au sens : « ch7al l7ed dyal l virement l wa7ed ? » obtient « Délai d'un virement » avec 0,86.
-  - Sur un PC de 8 Go, Ollama alterne entre le LLM et `bge-m3` : la première question de FAQ peut prendre plus d'une minute.
+  - Sur une carte graphique de 4 Go, Ollama alterne entre le LLM et `bge-m3` : une question de FAQ prend une dizaine de secondes (p50 de 11,3 s, mesuré le 06/12/2026).
 
 ## Alternatives écartées (pour l'instant)
 

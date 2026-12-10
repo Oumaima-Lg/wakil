@@ -146,7 +146,7 @@ def classer(question: str, nombre: int = 3) -> list[Trouvaille]:
     pool = base()  # d'abord la base : sans elle, inutile de faire calculer un vecteur à Ollama
     try:
         # Une span pour le calcul du vecteur, au nom standard d'OpenTelemetry (« embeddings ») : sa durée dit si Ollama
-        # a dû recharger le modèle d'embeddings (sur 8 Go, il alterne avec le LLM).
+        # a dû recharger le modèle d'embeddings (dans une petite carte graphique, il chasse le LLM).
         with traceur.start_as_current_span(
             f"embeddings {MODELE}",
             kind=SpanKind.CLIENT,

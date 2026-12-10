@@ -78,23 +78,53 @@ puis la recherche de « Fatima », « Lahlou », du RIB, du solde et du message 
 Et sur les vraies spans de Phoenix (29/11/2026, mode contenu) : ni solde, ni nom complet ou RIB du bénéficiaire, ni texte
 de la FAQ, ni cookie de session, ni jeton JWT ; le RIB écrit par le client n'apparaît que masqué.
 
-## Ce que les premières traces ont montré
+## Combien de temps prend un message, et pourquoi
 
-Un seul essai (29/11/2026, PC de 8 Go, qwen3:4b-instruct et bge-m3 dans Ollama), donc des durées à confirmer sur
-plus de messages, mais déjà des explications qui manquaient :
+Les 108 questions de test du benchmark qui tiennent en un message, une par conversation, par la vraie pile (06/12/2026,
+PC portable : Intel i7-1365U, 8 Go de mémoire pour WSL, carte graphique de 4 Go). **p50** : la moitié des messages vont
+plus vite ; **p95** : 95 sur 100. Tableaux complets : [evals/performance/resultats.md](../evals/performance/resultats.md).
 
-- **Le LLM lit 1 686 tokens à chaque message**, pour en écrire une vingtaine : surtout les descriptions des 11 outils.
-  Le LLM a mis 2,7 et 3,5 s dans cet essai, l'essentiel d'un message ordinaire sur ce PC.
-- **Une question de FAQ a pris 18 s, dont 15 s pour calculer le vecteur de la question** (`embeddings bge-m3`) : sur 8 Go,
-  Ollama a dû décharger le LLM pour charger bge-m3. Le virement demandé juste après a attendu **23 s le rechargement du
-  LLM** (`wakil.ollama.chargement_ms`). Jusqu'ici, c'était une supposition (voir le guide de développement) ; c'est
-  maintenant mesuré.
-- **Chaque appel d'outil ouvre une session MCP neuve** : `server/discover`, `tools/call`, puis `tools/list` (le SDK
-  vérifie le schéma de la réponse). Une dizaine de millisecondes en local : sans effet aujourd'hui, à revoir si les
-  services sont éloignés (Azure).
+| Demande | Messages | p50 | p95 | Le plus lent |
+|---|---|---|---|---|
+| **Toutes** | 108 | **3,8 s** | **13,3 s** | 21,2 s |
+| Lecture du compte | 67 | 3,1 s | 13,0 s | 15,4 s |
+| Opération (jusqu'à la carte ou au refus de la banque) | 18 | 4,2 s | – | 13,9 s |
+| Refus (aucun outil choisi) | 15 | 8,2 s | – | 21,2 s |
+| Question de FAQ | 8 | 11,3 s | – | 12,6 s |
+
+| Où passe le temps | p50 | p95 | Part du temps total |
+|---|---|---|---|
+| LLM : choisir l'outil | 3,1 s | 12,9 s | 82,5 % |
+| FAQ : vecteur de la question (bge-m3), 8 messages | 8,4 s | – | 11,8 % |
+| Aller-retour MCP | 246 ms | 426 ms | 4,6 % |
+| Graphe et mémoire de la conversation | 41 ms | 52 ms | 0,7 % |
+| Banque | 14 ms | 33 ms | 0,3 % |
+| FAQ : recherche de la fiche (pgvector), 8 messages | 8 ms | – | moins de 0,1 % |
+
+Notre code (banque, graphe, MCP, pgvector) prend moins de 6 % du temps : l'optimiser ne changerait rien pour le client.
+Les modèles prennent le reste, et les traces y montrent deux gaspillages :
+
+- **Un quart du temps (25 %) sert à échanger les deux modèles dans la carte graphique.** Chaque question de FAQ charge
+  bge-m3 (8,4 s), ce qui en chasse le LLM : le message suivant, quel qu'il soit, attend son rechargement (8,8 s). C'est
+  arrivé après les 8 questions de FAQ, sans exception. Le journal d'Ollama donne la cause : 2,7 Gio nécessaires, 2,6 libres
+  sur la carte graphique, alors que la mémoire du PC en a 4,5. Il manque 0,1 Gio. **Piste essayée hors de Wakil** : bge-m3
+  sur le processeur (`num_gpu=0`). Les deux modèles restent chargés, le vecteur prend 0,2 s (4,7 s la première fois) et ne
+  change pas (similarité 0,9999995).
+- **17 % du temps sert à écrire des refus que personne ne lit.** Quand le LLM ne choisit aucun outil, il rédige un texte
+  (83 tokens en médiane, jusqu'à la limite de 100) que le code jette pour répondre sa phrase fixe. **Piste** : arrêter le LLM
+  dès qu'il commence une phrase au lieu d'un appel d'outil ; à vérifier avec le benchmark, car elle touche à son choix.
+
+À retenir aussi : le LLM lit 1 688 tokens par message (les descriptions des 11 outils) en 0,7 s, mais met 2,1 s à en écrire
+une vingtaine. Il écrit lentement (10,6 tokens par seconde), et n'est qu'aux trois quarts dans la carte graphique.
+
+**Correction.** Après le premier essai (4 messages, 29/11/2026), cette page accusait les 8 Go de mémoire du PC et la lecture
+du prompt, et estimait MCP à une dizaine de millisecondes. La mesure a démenti les trois.
 
 ## Limites
 
+- **Une machine, un passage** : ces temps ne valent que pour ce PC. Sur Azure, sans carte graphique, tout changera.
+- **Aucune opération confirmée** : la mesure s'arrête à la carte « Wach nconfirmi ? », pour ne pas toucher aux comptes. Et 8
+  questions de FAQ ou 15 refus sont trop peu pour un p95.
 - **Le site (Next.js) n'est pas tracé** : une trace commence à `portail-api` ou à `agent-api`.
 - **Pas de coût en dollars** : les modèles tournent en local. Les traces donnent les tokens et les secondes ; le coût
   par conversation se mesurera sur Azure (secondes de processeur des Container Apps).
