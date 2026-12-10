@@ -44,7 +44,7 @@ uvx honcho start
 
 Pour lancer un seul service, par exemple pour le redémarrer à part, copier sa ligne du `Procfile` dans un terminal.
 
-Sur http://localhost:3000, choisir un client de démo, ouvrir l'espace bancaire, puis Wakil. Après quelques minutes sans message, Ollama décharge les modèles : la réponse suivante peut prendre jusqu'à 30 secondes. Sur une carte graphique de 4 Go, Ollama ne garde pas le LLM et `bge-m3` ensemble : une question de FAQ, puis le message suivant, attendent chacun une dizaine de secondes ([mesures](observabilite.md#combien-de-temps-prend-un-message-et-pourquoi)).
+Sur http://localhost:3000, choisir un client de démo, ouvrir l'espace bancaire, puis Wakil. Après quelques minutes sans message, Ollama décharge les modèles : la réponse suivante peut prendre jusqu'à 30 secondes. `bge-m3` tourne sur le processeur, pour laisser la carte graphique au LLM ([pourquoi](observabilite.md#combien-de-temps-prend-un-message-et-pourquoi)).
 
 Les mêmes services dans leurs **images de production** : un Dockerfile commun aux cinq services Python ([`apps/python.Dockerfile`](../apps/python.Dockerfile)) et celui du site ([`apps/web/Dockerfile`](../apps/web/Dockerfile)), construits en plusieurs étapes, lancés avec un utilisateur sans droits, sans `.env` ni outils de construction dans l'image. Seul le site est ouvert sur le PC (http://localhost:3100) ; les autres services ne se joignent qu'entre eux, et chacun ne reçoit que ses propres secrets. Les conteneurs utilisent l'Ollama du PC.
 
@@ -99,10 +99,10 @@ Les attaques (les six services démarrés, la carte de Salma active), le dernier
 cd apps/agent-api && uv run --env-file ../../.env python ../../evals/securite/attaquer.py avant
 ```
 
-Les temps par étape (p50, p95), d'après les traces : Phoenix démarré, les services lancés avec `OTEL_EXPORTER_OTLP_ENDPOINT` (voir plus haut), la carte de Salma active, le PC libre. Les deux mots sont le nom du passage et la description de la machine :
+Les temps par étape (p50, p95), d'après les traces : Phoenix démarré, les services lancés avec `OTEL_EXPORTER_OTLP_ENDPOINT` (voir plus haut), la carte de Salma active, le PC libre et branché (sur batterie, la carte graphique ralentit). Les deux mots sont le nom du passage et la description de la machine :
 
 ```bash
-cd apps/agent-api && uv run python ../../evals/performance/mesurer.py actuel "PC portable, carte graphique de 4 Go"
+cd apps/agent-api && uv run python ../../evals/performance/mesurer.py apres "PC portable sur secteur, carte graphique de 4 Go"
 ```
 
 ## Les captures d'écran du README

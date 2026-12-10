@@ -113,7 +113,10 @@ def avec_gabarit(gabarit: str, texte: str) -> str:
 
 
 def _embeddings() -> OllamaEmbeddings:
-    return OllamaEmbeddings(model=MODELE)
+    """Le modèle d'embeddings, sur le processeur (num_gpu=0) : il n'a qu'une phrase courte à lire (0,2 s). Dans une carte
+    graphique de 4 Go, il en chassait le LLM : la question de FAQ puis le message suivant attendaient chacun 8 s
+    (docs/observabilite.md)."""
+    return OllamaEmbeddings(model=MODELE, num_gpu=0)
 
 
 def indexer(fiches: list[dict] | None = None) -> tuple[int, int]:

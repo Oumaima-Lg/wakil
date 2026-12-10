@@ -71,3 +71,7 @@ def test_une_consigne_avant_la_question():
     assert (
         faq.avec_gabarit(gabarit, "wach kayn frais ?") == "Instruct: retrieve the FAQ entry\nQuery: wach kayn frais ?"
     )
+
+
+def test_les_vecteurs_se_calculent_sur_le_processeur_pour_laisser_la_carte_graphique_au_llm():
+    assert faq._embeddings()._default_params["num_gpu"] == 0  # les options envoyées à Ollama avec chaque demande

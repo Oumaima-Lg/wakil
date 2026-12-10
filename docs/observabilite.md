@@ -80,49 +80,59 @@ de la FAQ, ni cookie de session, ni jeton JWT ; le RIB écrit par le client n'ap
 
 ## Combien de temps prend un message, et pourquoi
 
-Les 108 questions de test du benchmark qui tiennent en un message, une par conversation, par la vraie pile (06/12/2026,
-PC portable : Intel i7-1365U, 8 Go de mémoire pour WSL, carte graphique de 4 Go). **p50** : la moitié des messages vont
-plus vite ; **p95** : 95 sur 100. Tableaux complets : [evals/performance/resultats.md](../evals/performance/resultats.md).
+Les 108 questions de test du benchmark qui tiennent en un message, une par conversation, par la vraie pile, deux fois de
+suite dans les mêmes conditions (10/12/2026, PC portable sur secteur : Intel i7-1365U, 8 Go de mémoire pour WSL, carte
+graphique de 4 Go) : **avant** puis **après** le passage de bge-m3 sur le processeur. Les 108 messages ont suivi le même
+chemin dans les deux passages. **p50** : la moitié des messages vont plus vite ; **p95** : 95 sur 100. Tableaux complets :
+[evals/performance/resultats.md](../evals/performance/resultats.md).
 
-| Demande | Messages | p50 | p95 | Le plus lent |
-|---|---|---|---|---|
-| **Toutes** | 108 | **3,8 s** | **13,3 s** | 21,2 s |
-| Lecture du compte | 67 | 3,1 s | 13,0 s | 15,4 s |
-| Opération (jusqu'à la carte ou au refus de la banque) | 18 | 4,2 s | – | 13,9 s |
-| Refus (aucun outil choisi) | 15 | 8,2 s | – | 21,2 s |
-| Question de FAQ | 8 | 11,3 s | – | 12,6 s |
+| Demande | Messages | p50 avant | p50 après | p95 avant | p95 après |
+|---|---|---|---|---|---|
+| **Toutes** | 108 | 3,6 s | **2,6 s** | 12,7 s | **8,3 s** |
+| Lecture du compte | 67 | 2,8 s | 2,4 s | 11,9 s | 4,2 s |
+| Opération (jusqu'à la carte ou au refus de la banque) | 18 | 4,1 s | 3,6 s | – | – |
+| Refus (aucun outil choisi) | 15 | 8,4 s | 7,5 s | – | – |
+| Question de FAQ | 8 | 9,4 s | 2,5 s | – | – |
 
-| Où passe le temps | p50 | p95 | Part du temps total |
+Les 108 messages ont pris 569 s avant, **364 s après (−36 %)**. Le message le plus lent est passé de 26,0 s à 10,9 s.
+
+| Où passe le temps (après) | p50 | p95 | Part du temps total |
 |---|---|---|---|
-| LLM : choisir l'outil | 3,1 s | 12,9 s | 82,5 % |
-| FAQ : vecteur de la question (bge-m3), 8 messages | 8,4 s | – | 11,8 % |
-| Aller-retour MCP | 246 ms | 426 ms | 4,6 % |
-| Graphe et mémoire de la conversation | 41 ms | 52 ms | 0,7 % |
-| Banque | 14 ms | 33 ms | 0,3 % |
-| FAQ : recherche de la fiche (pgvector), 8 messages | 8 ms | – | moins de 0,1 % |
+| LLM : choisir l'outil | 2,4 s | 8,1 s | 92,5 % |
+| Aller-retour MCP | 188 ms | 338 ms | 5,6 % |
+| Graphe et mémoire de la conversation | 30 ms | 39 ms | 0,9 % |
+| FAQ : vecteur de la question (bge-m3), 8 messages | 211 ms | – | 0,5 % |
+| Banque | 12 ms | 35 ms | 0,5 % |
+| FAQ : recherche de la fiche (pgvector), 8 messages | 4 ms | – | moins de 0,1 % |
 
-Notre code (banque, graphe, MCP, pgvector) prend moins de 6 % du temps : l'optimiser ne changerait rien pour le client.
-Les modèles prennent le reste, et les traces y montrent deux gaspillages :
+Notre code (banque, graphe, MCP, pgvector) prend moins de 8 % du temps : l'optimiser ne changerait presque rien pour le
+client. Les modèles prennent le reste, et les traces y ont montré deux gaspillages.
 
-- **Un quart du temps (25 %) sert à échanger les deux modèles dans la carte graphique.** Chaque question de FAQ charge
-  bge-m3 (8,4 s), ce qui en chasse le LLM : le message suivant, quel qu'il soit, attend son rechargement (8,8 s). C'est
-  arrivé après les 8 questions de FAQ, sans exception. Le journal d'Ollama donne la cause : 2,7 Gio nécessaires, 2,6 libres
-  sur la carte graphique, alors que la mémoire du PC en a 4,5. Il manque 0,1 Gio. **Piste essayée hors de Wakil** : bge-m3
-  sur le processeur (`num_gpu=0`). Les deux modèles restent chargés, le vecteur prend 0,2 s (4,7 s la première fois) et ne
-  change pas (similarité 0,9999995).
-- **17 % du temps sert à écrire des refus que personne ne lit.** Quand le LLM ne choisit aucun outil, il rédige un texte
-  (83 tokens en médiane, jusqu'à la limite de 100) que le code jette pour répondre sa phrase fixe. **Piste** : arrêter le LLM
-  dès qu'il commence une phrase au lieu d'un appel d'outil ; à vérifier avec le benchmark, car elle touche à son choix.
+**1. Corrigé : les deux modèles se chassaient de la carte graphique (24 % du temps avant).** Chaque question de FAQ
+chargeait bge-m3 (7,0 s en médiane), ce qui en chassait le LLM : le message suivant, quel qu'il soit, attendait son
+rechargement. C'est arrivé après les 8 questions de FAQ, sans exception. Le journal d'Ollama donne la cause : 2,7 Gio
+nécessaires, 2,6 libres sur la carte graphique, alors que la mémoire du PC en a 4,5. Il manquait 0,1 Gio. **Correction**
+(`apps/rag-faq/app/faq.py`) : bge-m3 tourne sur le processeur (`num_gpu=0`), où lire une phrase courte prend 0,2 s. Les deux
+modèles restent chargés : 0 rechargement au lieu de 9. Les vecteurs ne changent pas (similarité 0,9999995), ni la qualité de
+la FAQ (71 % de bonnes fiches en premier). Une question de FAQ passe de 9,4 à 2,5 s, et le message qui la suit de 12,4 à
+3,1 s. Les 92 autres messages vont aussi un peu plus vite (3,2 → 2,7 s), sans que les traces en donnent la raison.
 
-À retenir aussi : le LLM lit 1 688 tokens par message (les descriptions des 11 outils) en 0,7 s, mais met 2,1 s à en écrire
-une vingtaine. Il écrit lentement (10,6 tokens par seconde), et n'est qu'aux trois quarts dans la carte graphique.
+**2. Pas encore corrigé : 26 % du temps sert à écrire des refus que personne ne lit.** Quand le LLM ne choisit aucun outil,
+il rédige un texte (83 tokens en médiane, 7 refus sur 15 jusqu'à la limite de 100) que le code jette pour répondre sa phrase
+fixe. **Piste** : arrêter le LLM dès qu'il commence une phrase au lieu d'un appel d'outil ; à vérifier avec le benchmark,
+car elle touche à son choix. Et 6 des 15 refus étaient des questions de FAQ.
 
-**Correction.** Après le premier essai (4 messages, 29/11/2026), cette page accusait les 8 Go de mémoire du PC et la lecture
-du prompt, et estimait MCP à une dizaine de millisecondes. La mesure a démenti les trois.
+À retenir aussi : le LLM lit 1 688 tokens par message (surtout les descriptions des 11 outils) en 0,5 s, mais met 1,7 s à
+en écrire une vingtaine. Il écrit lentement (12 tokens par seconde), et n'est qu'aux trois quarts dans la carte graphique.
+
+**Corrections de cette page.** Après le premier essai (4 messages, 29/11/2026), elle accusait les 8 Go de mémoire du PC et
+la lecture du prompt, et estimait MCP à une dizaine de millisecondes : la mesure a démenti les trois. Un passage du
+06/12/2026 (p50 3,8 s, p95 13,3 s) a été remplacé par ces deux passages : le PC était peut-être sur batterie, ce qui fait
+baisser la fréquence de la carte graphique (vu pendant un passage de contrôle, abandonné pour cette raison).
 
 ## Limites
 
-- **Une machine, un passage** : ces temps ne valent que pour ce PC. Sur Azure, sans carte graphique, tout changera.
+- **Une machine, un passage par réglage** : ces temps ne valent que pour ce PC, sur secteur. Sur Azure, sans carte graphique, tout changera.
 - **Aucune opération confirmée** : la mesure s'arrête à la carte « Wach nconfirmi ? », pour ne pas toucher aux comptes. Et 8
   questions de FAQ ou 15 refus sont trop peu pour un p95.
 - **Le site (Next.js) n'est pas tracé** : une trace commence à `portail-api` ou à `agent-api`.
