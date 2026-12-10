@@ -9,6 +9,7 @@ secondes signé par portail-api pour ce client (voir session.jeton_pour_la_banqu
 import os
 
 import httpx
+from opentelemetry.propagate import inject
 
 from app.session import jeton_pour_la_banque
 
@@ -16,7 +17,11 @@ BANK_API_URL = os.environ.get("BANK_API_URL", "http://127.0.0.1:8000")
 
 
 def _entetes(client_id: int) -> dict[str, str]:
-    return {"Authorization": f"Bearer {jeton_pour_la_banque(client_id)}"}
+    """Le jeton pour la banque, et l'en-tête « traceparent » de la trace en cours (s'il y en a une) : la span de la
+    banque se range dans la même trace que la page demandée (docs/observabilite.md)."""
+    entetes = {"Authorization": f"Bearer {jeton_pour_la_banque(client_id)}"}
+    inject(entetes)
+    return entetes
 
 
 def _get(client_id: int, chemin: str, **params):

@@ -62,3 +62,7 @@ Dans l'espace « Ma carte », le client bloque ou débloque sa carte, fait oppos
 
 Tant que la carte est bloquée, ou que toutes les cartes sont en opposition, Wakil passe en **mode sécurité** : il ne fait plus rien (ni lecture, ni opération, ni FAQ) et explique comment débloquer la carte dans l'espace. C'est un choix volontaire pour la démonstration : une vraie banque laisse en général le compte utilisable quand seule la carte est bloquée.
 
+
+## Les traces
+
+Chaque message du client devient une trace OpenTelemetry, d'un seul tenant d'un service à l'autre : la requête `/chat`, le tour de l'agent et ses cases, l'appel au LLM (tokens, durées d'Ollama), les outils MCP, puis les requêtes à la banque. Phoenix les affiche en local. Les données de la banque n'entrent jamais dans une trace, et le texte des messages seulement sur demande : [observabilite.md](observabilite.md) et [ADR 0006](adr/0006-observabilite.md).

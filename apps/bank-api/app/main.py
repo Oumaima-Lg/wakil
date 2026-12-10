@@ -8,8 +8,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app import traces
 from app.db import pool
 from app.routers import cartes, clients, comptes, factures, virements
+
+traces.activer("bank-api")  # avant FastAPI() : chaque requête devient une span, si les traces sont envoyées
 
 
 @asynccontextmanager

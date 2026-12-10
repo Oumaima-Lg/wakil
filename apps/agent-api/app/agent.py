@@ -18,7 +18,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
 
-from app import outils, reponses
+from app import outils, reponses, traces
 
 SYSTEME = (
     "Tu es Wakil, l'assistant de la Banque Atlas Démo (banque fictive). "
@@ -75,17 +75,16 @@ NON = {"non", "non, annuler", "la", "lla", "no", "annuler", "لا"}
 
 # Le LLM est créé au premier message, avec les outils que les serveurs MCP annoncent (tools/list).
 llm = None
+MODELE = os.environ.get("WAKIL_MODELE", "qwen3:4b-instruct")
+TEMPERATURE = 0
+JETONS_MAX = 100  # assez pour un appel d'outil ; son texte libre ne nous sert pas
 
 
 def le_llm():
     global llm
     if llm is None:
         descriptions, complet = outils.descriptions_pour_le_llm({*OUTILS, OUTIL_FAQ}, set(OPERATIONS))
-        modele = ChatOllama(
-            model=os.environ.get("WAKIL_MODELE", "qwen3:4b-instruct"),
-            temperature=0,
-            num_predict=100,  # assez pour un appel d'outil ; son texte libre ne nous sert pas
-        ).bind_tools(descriptions)
+        modele = ChatOllama(model=MODELE, temperature=TEMPERATURE, num_predict=JETONS_MAX).bind_tools(descriptions)
         if not complet:
             return modele  # le serveur de la FAQ ne répondait pas : on redemandera la liste au prochain message
         llm = modele
@@ -291,7 +290,13 @@ def sans_invention(outil: str | None, arguments: dict, demande: str) -> dict:
 def comprendre(etat: Etat) -> dict:
     """Le LLM lit la demande, avec la conversation récente pour le contexte (voir pour_le_llm), et choisit un ou
     plusieurs outils (et leurs paramètres), ou aucun. Le code retire ensuite ce que le client n'a pas écrit."""
-    message = le_llm().invoke([SystemMessage(SYSTEME), *pour_le_llm(etat["messages"])])
+    message = traces.appeler_le_llm(
+        le_llm(),
+        [SystemMessage(SYSTEME), *pour_le_llm(etat["messages"])],
+        modele=MODELE,
+        temperature=TEMPERATURE,
+        jetons_max=JETONS_MAX,
+    )
     choix = choisir(message.tool_calls)
     return choix | {"arguments": sans_invention(choix["outil"], choix["arguments"], etat["demande"])}
 
@@ -431,18 +436,23 @@ def annuler(etat: Etat) -> dict:
 
 
 graphe = StateGraph(Etat)
-graphe.add_node("verifier_carte", verifier_carte)
-graphe.add_node("saluer", saluer)
-graphe.add_node("remercier", remercier)
-graphe.add_node("comprendre", comprendre)
-graphe.add_node("executer_outil", executer_outil)
-graphe.add_node("repondre", repondre)
-graphe.add_node("refuser", refuser)
-graphe.add_node("repondre_faq", repondre_faq)
-graphe.add_node("preparer_operation", preparer_operation)
-graphe.add_node("demander_confirmation", demander_confirmation)
-graphe.add_node("executer_operation", executer_operation)
-graphe.add_node("annuler", annuler)
+# Chaque case porte le nom de sa fonction, et elle est observée (traces.case) : une span par passage, avec sa durée et
+# l'outil choisi, sans les données du client.
+for fonction in (
+    verifier_carte,
+    saluer,
+    remercier,
+    comprendre,
+    executer_outil,
+    repondre,
+    refuser,
+    repondre_faq,
+    preparer_operation,
+    demander_confirmation,
+    executer_operation,
+    annuler,
+):
+    graphe.add_node(fonction.__name__, traces.case(fonction))
 graphe.add_conditional_edges(START, avant_comprendre)
 graphe.add_conditional_edges("verifier_carte", apres_verification)
 graphe.add_conditional_edges("comprendre", apres_comprendre)

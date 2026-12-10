@@ -7,6 +7,7 @@ Lancer (depuis apps/agent-api, serveur MCP et Ollama démarrés) : uv run --env-
 """
 
 import asyncio
+import contextvars
 import json
 import logging
 import queue
@@ -15,15 +16,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
+from langgraph.types import Command
 from pydantic import BaseModel, Field
 
-from app import agent, outils, reponses
+from app import agent, outils, reponses, traces
 from app.agent import carte_en_attente, config, prochaine_entree
 from app.memoire import base_configuree, memoire_postgres, pool_agent
 from app.quota import ClientDansLeQuota
 from app.session import COOKIE
 
 journal = logging.getLogger(__name__)
+traces.activer("agent-api")  # avant FastAPI() : chaque requête devient une span, si les traces sont envoyées
 
 
 @asynccontextmanager
@@ -86,24 +89,41 @@ def chat(message: Message, client_id: ClientDansLeQuota, request: Request) -> St
     jeton = request.cookies[COOKIE]  # déjà vérifié avec la session (ClientDansLeQuota)
 
     def travailler(file: queue.Queue) -> None:
-        """Fait tourner le graphe dans un fil à part et dépose chaque étape dans la file, puis « fin »."""
+        """Fait tourner le graphe dans un fil à part et dépose chaque étape dans la file, puis « fin ».
+
+        Tout le tour est une span (« invoke_agent wakil »), mère des spans des cases, du LLM et des outils MCP."""
         outils.JETON_DU_CLIENT.set(jeton)  # pour ce fil et les cases du graphe qu'il lance
-        try:
-            conf = config(client_id, message.conversation_id)
-            if message.carte is not None and message.carte != carte_en_attente(wakil, conf):
-                # Un « Oui » sur une ancienne carte ne doit jamais confirmer l'opération plus récente qui attend.
-                file.put(("expiree", None))
-            else:
-                entree = prochaine_entree(wakil, message.texte, client_id, conf, message.facture_id)
-                for etape in wakil.stream(entree, conf, stream_mode="updates"):
-                    file.put(("etape", etape))
-        except Exception as panne:
-            file.put(("panne", panne))
+        with traces.tour(message.conversation_id, message.texte) as span:
+            try:
+                conf = config(client_id, message.conversation_id)
+                if message.carte is not None and message.carte != carte_en_attente(wakil, conf):
+                    # Un « Oui » sur une ancienne carte ne doit jamais confirmer l'opération plus récente qui attend.
+                    span.set_attribute("wakil.entree", "carte_expiree")
+                    file.put(("expiree", None))
+                else:
+                    entree = prochaine_entree(wakil, message.texte, client_id, conf, message.facture_id)
+                    span.set_attribute(
+                        "wakil.entree",
+                        "reponse_a_la_carte"
+                        if isinstance(entree, Command)
+                        else "bouton_facture"
+                        if message.facture_id is not None
+                        else "demande",
+                    )
+                    for etape in wakil.stream(entree, conf, stream_mode="updates"):
+                        traces.noter_etape(span, etape)
+                        file.put(("etape", etape))
+            except Exception as panne:
+                traces.echec(span, panne)
+                file.put(("panne", panne))
         file.put(("fin", None))
 
     def flux():
         file: queue.Queue = queue.Queue()
-        threading.Thread(target=travailler, args=(file,), daemon=True).start()
+        # Un nouveau fil ne reçoit pas les variables de contexte de celui qui le lance : on lui passe une copie, où se
+        # trouve la span de la requête /chat. Sans elle, les spans du graphe formeraient une trace à part.
+        contexte = contextvars.copy_context()
+        threading.Thread(target=contexte.run, args=(travailler, file), daemon=True).start()
         # Ce que les cases ont décidé pendant ce tour : l'outil choisi, le résultat de la banque, une panne éventuelle,
         # et ce qu'est devenue une opération (faite, annulée…).
         outil, donnees, erreur, issue = None, None, False, None

@@ -11,8 +11,10 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app import banque
+from app import banque, traces
 from app.routers import cartes, espace, session
+
+traces.activer("portail-api")  # avant FastAPI() : chaque requête devient une span, si les traces sont envoyées
 
 app = FastAPI(
     title="Banque Atlas Démo · portail",

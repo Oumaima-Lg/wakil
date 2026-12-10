@@ -11,15 +11,19 @@ Indexer (depuis apps/rag-faq, base et Ollama démarrés) : uv run --env-file ../
 """
 
 import atexit
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 from langchain_ollama import OllamaEmbeddings
+from opentelemetry.trace import SpanKind
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
+
+from app.traces import traceur
 
 FICHIER = Path(__file__).resolve().parents[3] / "data" / "faq" / "faq.yaml"
 MODELE = os.environ.get("WAKIL_EMBEDDINGS", "bge-m3")
@@ -141,7 +145,18 @@ def classer(question: str, nombre: int = 3) -> list[Trouvaille]:
     """
     pool = base()  # d'abord la base : sans elle, inutile de faire calculer un vecteur à Ollama
     try:
-        vecteur = _vecteur(_embeddings().embed_query(avec_gabarit(GABARIT_QUESTION, question)))
+        # Une span pour le calcul du vecteur, au nom standard d'OpenTelemetry (« embeddings ») : sa durée dit si Ollama
+        # a dû recharger le modèle d'embeddings (sur 8 Go, il alterne avec le LLM).
+        with traceur.start_as_current_span(
+            f"embeddings {MODELE}",
+            kind=SpanKind.CLIENT,
+            attributes={
+                "gen_ai.operation.name": "embeddings",
+                "gen_ai.provider.name": "ollama",
+                "gen_ai.request.model": MODELE,
+            },
+        ):
+            vecteur = _vecteur(_embeddings().embed_query(avec_gabarit(GABARIT_QUESTION, question)))
         with pool.connection() as conn:
             lignes = conn.execute(
                 """
@@ -162,9 +177,27 @@ def classer(question: str, nombre: int = 3) -> list[Trouvaille]:
 
 
 def chercher(question: str) -> Trouvaille | None:
-    """La fiche qui répond à la question, ou None si aucune n'est assez proche (sous le seuil)."""
-    meilleure = classer(question, 1)[0]
-    return meilleure if meilleure.similarite >= SEUIL else None
+    """La fiche qui répond à la question, ou None si aucune n'est assez proche (sous le seuil).
+
+    Une span « retrieval » garde la fiche la plus proche et son score (la FAQ est publique), jamais la question du
+    client : on voit dans Phoenix si une question est passée sous le seuil, et de combien.
+    """
+    with traceur.start_as_current_span(
+        "retrieval faq", attributes={"gen_ai.operation.name": "retrieval", "gen_ai.data_source.id": "faq"}
+    ) as span:
+        meilleure = classer(question, 1)[0]
+        trouvee = meilleure.similarite >= SEUIL
+        span.set_attributes(
+            {
+                # Le format des conventions OpenTelemetry : une liste JSON de documents {id, score}.
+                "gen_ai.retrieval.documents": json.dumps(
+                    [{"id": meilleure.fiche, "score": round(meilleure.similarite, 4)}]
+                ),
+                "wakil.faq.seuil": SEUIL,
+                "wakil.faq.trouvee": trouvee,
+            }
+        )
+    return meilleure if trouvee else None
 
 
 if __name__ == "__main__":
